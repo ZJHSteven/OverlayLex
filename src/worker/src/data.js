@@ -175,7 +175,7 @@ export const PACKAGE_CATALOG = {
     "id": "obr-smoke-battle-system-com",
     "name": "Smoke 插件中文包（smoke.battle-system.com）",
     "kind": "translation",
-    "version": "0.1.7",
+    "version": "0.1.8",
     "enabledByDefault": true,
     "description": "Smoke & Spectre 插件翻译包（自动采集生成）"
   },
@@ -199,7 +199,7 @@ export const PACKAGE_CATALOG = {
     "id": "obr-www-owlbear-rodeo",
     "name": "OBR 主站与房间中文包（owlbear.rodeo）",
     "kind": "translation",
-    "version": "0.2.19",
+    "version": "0.2.20",
     "enabledByDefault": true,
     "description": "OBR 主站与房间统一翻译包（已合并 room-core）"
   },

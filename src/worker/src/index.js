@@ -21,6 +21,12 @@ import {
   buildManifest,
   buildPackageObjectKey,
 } from "./data.js";
+import {
+  ICON_PNG_BASE64,
+  LANDING_HTML,
+  USERSCRIPT_JS,
+  USERSCRIPT_META_JS,
+} from "./static-assets.js";
 
 function withCorsHeaders(response) {
   const headers = new Headers(response.headers);
@@ -360,6 +366,50 @@ export default {
         ok: true,
         service: "OverlayLex API Demo",
         timestamp: new Date().toISOString(),
+      });
+    }
+
+    if (url.pathname === "/" || url.pathname === "/install" || url.pathname === "/index.html") {
+      return new Response(LANDING_HTML, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+        },
+      });
+    }
+
+    if (url.pathname === "/overlaylex.user.js") {
+      return new Response(USERSCRIPT_JS, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/javascript; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+          "Access-Control-Allow-Origin": "*",
+        },
+      });
+    }
+
+    if (url.pathname === "/overlaylex.meta.js") {
+      return new Response(USERSCRIPT_META_JS, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/javascript; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+          "Access-Control-Allow-Origin": "*",
+        },
+      });
+    }
+
+    if (url.pathname === "/icon.png") {
+      const bytes = Uint8Array.from(atob(ICON_PNG_BASE64), (c) => c.charCodeAt(0));
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/png",
+          "Cache-Control": "public, max-age=86400",
+          "Access-Control-Allow-Origin": "*",
+        },
       });
     }
 
