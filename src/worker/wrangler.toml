@@ -6,6 +6,6 @@ routes = [
   { pattern = "overlaylex-api.zjhstudio.com", custom_domain = true }
 ]
 
-[[r2_buckets]]
-binding = "PACKAGES_BUCKET"
-bucket_name = "overlaylex-packages-bfdcb419"
+[assets]
+directory = "./public"
+binding = "ASSETS"

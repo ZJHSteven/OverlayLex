@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "build:assets": "node ../../scripts/build-worker-static.mjs",
+    "deploy": "node ../../scripts/build-worker-static.mjs && wrangler deploy"
   },
   "devDependencies": {
     "wrangler": "^4.47.1"

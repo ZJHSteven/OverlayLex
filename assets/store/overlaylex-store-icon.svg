@@ -1,8 +1,86 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
-  <rect x="12" y="12" width="276" height="276" rx="64" fill="#2760e6"/>
-  <rect x="34" y="34" width="232" height="232" rx="48" fill="none" stroke="#ffffff" stroke-opacity="0.24" stroke-width="4"/>
-  <!-- 与 OverlayLex 悬浮球使用同一枚 Translate 图标，作为商店首发品牌图形。 -->
-  <g transform="translate(54 246) scale(0.2)" fill="#ffffff">
-    <path d="m476-80 182-480h84L924-80h-84l-43-122H603L560-80h-84ZM160-200l-56-56 202-202q-35-35-63.5-80T190-640h84q20 39 40 68t48 58q33-33 68.5-92.5T484-720H40v-80h280v-80h80v80h280v80H564q-21 72-63 148t-83 116l96 98-30 82-122-125-202 201Zm468-72h144l-72-204-72 204Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="OverlayLex Owlbear Logo">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E163D"/>
+      <stop offset="55%" stop-color="#14102B"/>
+      <stop offset="100%" stop-color="#0B091A"/>
+    </linearGradient>
+    <linearGradient id="d20Fill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6D28D9" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#3B0764" stop-opacity="0.72"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="owlFace" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="72%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#C4B5FD"/>
+    </linearGradient>
+    <linearGradient id="owlEar" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Square Dark Badge -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>
+  <rect x="20" y="20" width="472" height="472" rx="104" fill="none" stroke="#4C1D95" stroke-opacity="0.55" stroke-width="6"/>
+
+  <!-- Geometric D20 Hex Frame -->
+  <polygon points="256,56 428,155 428,357 256,456 84,357 84,155" fill="url(#d20Fill)" stroke="url(#gold)" stroke-width="11" stroke-linejoin="round"/>
+  <!-- Subtle D20 Facet Lines -->
+  <g stroke="#F59E0B" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <polyline points="256,56 256,118"/>
+    <polyline points="84,155 154,196"/>
+    <polyline points="428,155 358,196"/>
+    <polyline points="84,357 166,320"/>
+    <polyline points="428,357 346,320"/>
+    <polyline points="256,456 256,396"/>
   </g>
+
+  <!-- Bear Rounded Ears (behind owl tufts) -->
+  <circle cx="152" cy="176" r="38" fill="#4C1D95" stroke="#14102B" stroke-width="10"/>
+  <circle cx="152" cy="176" r="17" fill="#C4B5FD"/>
+  <circle cx="360" cy="176" r="38" fill="#4C1D95" stroke="#14102B" stroke-width="10"/>
+  <circle cx="360" cy="176" r="17" fill="#C4B5FD"/>
+
+  <!-- Owlbear Head Silhouette -->
+  <path d="M256 126
+           C312 126 364 166 372 232
+           C378 282 356 326 322 352
+           L256 392
+           L190 352
+           C156 326 134 282 140 232
+           C148 166 200 126 256 126 Z"
+        fill="url(#owlFace)" stroke="#14102B" stroke-width="12" stroke-linejoin="round"/>
+
+  <!-- Owl Feathered Ear Tufts / Brows -->
+  <path d="M126 160 L196 186 L256 218 L316 186 L386 160 L360 218 L256 244 L152 218 Z"
+        fill="url(#owlEar)" stroke="#14102B" stroke-width="10" stroke-linejoin="round"/>
+
+  <!-- Eyes (Piercing Amber-Gold) -->
+  <circle cx="204" cy="246" r="30" fill="#14102B"/>
+  <circle cx="204" cy="246" r="19" fill="url(#gold)"/>
+  <circle cx="204" cy="246" r="9" fill="#14102B"/>
+  <circle cx="197" cy="239" r="5" fill="#FFFFFF"/>
+
+  <circle cx="308" cy="246" r="30" fill="#14102B"/>
+  <circle cx="308" cy="246" r="19" fill="url(#gold)"/>
+  <circle cx="308" cy="246" r="9" fill="#14102B"/>
+  <circle cx="301" cy="239" r="5" fill="#FFFFFF"/>
+
+  <!-- Owl Beak -->
+  <path d="M256 254 L282 288 L256 332 L230 288 Z"
+        fill="url(#gold)" stroke="#14102B" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M256 254 L256 326" stroke="#B45309" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Chin Plumage Accent -->
+  <path d="M214 342 L256 376 L298 342 L276 350 L256 336 L236 350 Z" fill="#7C3AED"/>
+
+  <!-- Crisp Vermilion-Red Seal Accent Dot / Corner Tag ("译" minimal geometric glyph) -->
+  <rect x="372" y="372" width="96" height="96" rx="22" fill="#DC2626" stroke="#14102B" stroke-width="10"/>
+  <text x="420" y="438" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-weight="900" font-size="56" fill="#FEF2F2">译</text>
 </svg>
