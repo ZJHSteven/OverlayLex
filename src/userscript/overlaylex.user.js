@@ -1,11 +1,29 @@
 // ==UserScript==
 // @name         OverlayLex Translator
 // @namespace    https://github.com/ZJHSteven/OverlayLex
-// @version      0.2.18
+// @version      0.2.19
 // @description  OverlayLex 主翻译脚本：按域名加载翻译包并执行页面文本覆盖翻译。
 // @author       OverlayLex
 // @icon         https://overlaylex-api.zjhstudio.com/icon.png
-// @match        *://*/*
+// @match        *://*.battle-system.com/*
+// @match        *://*.owlbear.app/*
+// @match        *://*.owlbear.rodeo/*
+// @match        *://aoe.owlbear.davidsev.co.uk/*
+// @match        *://bubbles-for-owlbear-rodeo.pages.dev/*
+// @match        *://dddice.com/*
+// @match        *://gmg.tabletop-almanac.com/*
+// @match        *://movement-tracker.abarbre.com/*
+// @match        *://music-player-adrf.onrender.com/*
+// @match        *://obr-tracks.web.app/*
+// @match        *://owl-trackers.onrender.com/*
+// @match        *://owlbear-emanation.pages.dev/*
+// @match        *://owlbear-hp-tracker.pages.dev/*
+// @match        *://owlbear-rodeo-bubbles-extension.onrender.com/*
+// @match        *://owlbear.rodeo/*
+// @match        *://owlclock.vijexa.dev/*
+// @match        *://resident-uhlig.gitlab.io/*
+// @match        *://www.dummysheet.com/*
+// @match        *://www.owlbear.rodeo/*
 // @updateURL    https://overlaylex-api.zjhstudio.com/overlaylex.user.js
 // @downloadURL  https://overlaylex-api.zjhstudio.com/overlaylex.user.js
 // @run-at       document-end
@@ -17,12 +35,12 @@
  * OverlayLex 主脚本（教学向）
  *
  * 本版核心策略：
- * 1) 全站触发：用最宽松的 @match 覆盖主页面与 iframe 页面。
+ * 1) 精确域名白名单：@match 与浏览器扩展保持一致，仅在 OBR 及已适配扩展域名触发。
  * 2) 域名门禁：启动后第一时间读取“域名准入包”，不在白名单则立即退出。
  * 3) 包化翻译：manifest 只负责目录与版本，正文按包 URL 拉取并缓存。
  * 4) 增量刷新：用 MutationObserver 监听增量节点，避免每次全量刷。
  * 5) iframe 支持：
- *    - 脚本会在 iframe 页面独立运行（由全站 @match 保证）。
+ *    - 脚本会在已适配扩展的 iframe 页面独立运行（由白名单 @match 保证）。
  *    - 对同源 iframe，父页面还会尝试直接增量翻译（双保险）。
  */
 (function overlayLexBootstrap() {
@@ -31,7 +49,7 @@
   // ------------------------------
   // 常量区
   // ------------------------------
-  const SCRIPT_VERSION = "0.2.17";
+  const SCRIPT_VERSION = "0.2.19";
   const STORAGE_KEYS = {
     MANIFEST_CACHE: "overlaylex:manifest-cache:v2",
     PACKAGE_CACHE: "overlaylex:package-cache:v2",
