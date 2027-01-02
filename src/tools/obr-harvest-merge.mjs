@@ -90,6 +90,271 @@ function setStats(a, b) {
   return n;
 }
 
+const TEMPLATE_PLACEHOLDER_PATTERN = /{{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*}}/g;
+
+function getTemplatePlaceholders(text) {
+  return [...String(text || '').matchAll(new RegExp(TEMPLATE_PLACEHOLDER_PATTERN.source, 'g'))]
+    .map(match => match[1]);
+}
+
+/**
+ * 从生产 bundle 的 i18n 对象上下文里恢复作者原始 key。
+ * 例如：`"settings.defaultVisionRange":`Default Vision Range``
+ * 会得到 `settings.defaultVisionRange`，这对翻译者理解语义非常有帮助。
+ */
+function extractCatalogKeys(candidate, text) {
+  const keys = new Set();
+  for (const example of candidate?.examples || []) {
+    if (classifySource(example.source) !== 'english-catalog') continue;
+    const context = String(example.context || '');
+    let from = 0;
+    while (from < context.length) {
+      const index = context.indexOf(text, from);
+      if (index < 0) break;
+      const before = context.slice(Math.max(0, index - 220), index);
+      const matched = before.match(/(?:(?:"([^"\n]{1,180})"|'([^'\n]{1,180})')|([A-Za-z_$][\w$.-]{0,180}))\s*:\s*[`"']\s*$/);
+      const key = matched?.[1] || matched?.[2] || matched?.[3] || '';
+      if (key) keys.add(key);
+      from = index + Math.max(1, text.length);
+    }
+  }
+  return [...keys].sort();
+}
+
+function compactSourceExample(example) {
+  const context = normalize(example?.context || '');
+  return {
+    source: String(example?.source || ''),
+    offset: Number.isFinite(example?.offset) ? example.offset : null,
+    // 只保留翻译判断所需的一小段上下文，避免 sidecar 变成生产 bundle 的复制品。
+    context: context.length > 420 ? `${context.slice(0, 417)}...` : context
+  };
+}
+
+/**
+ * 把作者 i18n catalog 中的条目恢复为“同一文件内的相邻顺序”。
+ *
+ * 为什么要做这一步：
+ * 翻译人员真正需要的上下文通常不是 `Translation-xxx.js` 这个文件名，
+ * 而是“这句话前后还有哪些设置项/提示语”。生产 bundle 虽然被压缩了，
+ * 但字符串在同一个 catalog 对象里的顺序仍然稳定；Harvester 已保存 offset，
+ * 因此可以给每条文案找上一条和下一条，作为接近自然语言阅读体验的上下文。
+ */
+function buildCatalogNeighbors(candidates) {
+  const bySource = new Map();
+
+  for (const candidate of candidates || []) {
+    const text = normalize(candidate?.text);
+    if (!text) continue;
+    for (const example of candidate?.examples || []) {
+      if (classifySource(example?.source) !== 'english-catalog') continue;
+      if (!Number.isFinite(example?.offset)) continue;
+      const source = String(example.source || '');
+      const rows = bySource.get(source) || [];
+      rows.push({ text, offset: example.offset });
+      bySource.set(source, rows);
+    }
+  }
+
+  const neighbors = new Map();
+  for (const rows of bySource.values()) {
+    rows.sort((a, b) => a.offset - b.offset);
+    const deduped = [];
+    for (const row of rows) {
+      if (deduped.at(-1)?.text === row.text) continue;
+      deduped.push(row);
+    }
+    for (let index = 0; index < deduped.length; index++) {
+      const current = deduped[index];
+      if (neighbors.has(current.text)) continue;
+      neighbors.set(current.text, {
+        previous: deduped[index - 1]?.text || '',
+        next: deduped[index + 1]?.text || '',
+      });
+    }
+  }
+  return neighbors;
+}
+
+function humanizeMockPage(pageName) {
+  const raw = String(pageName || '').replace(/^nav:/i, '').trim();
+  const key = raw.toLowerCase();
+  const labels = {
+    main: '主界面',
+    spectre: 'Spectre 页面',
+    presets: '预设页面',
+    defaults: '默认值页面',
+    settings: '设置页面',
+    import: '导入与转换页面',
+  };
+  return labels[key] || raw;
+}
+
+function humanizeI18nArea(i18nKeys) {
+  const key = String(i18nKeys?.[0] || '');
+  if (!key) return '';
+  const [section, subsection] = key.split('.');
+  const sectionLabels = {
+    main: '主界面',
+    settings: '设置',
+    defaults: '默认值',
+    presets: '预设',
+    spectre: 'Spectre',
+    conversion: '导入与转换',
+    notice: '更新公告',
+    wallOps: '墙体操作',
+    doorOps: '门操作',
+    windowOps: '窗户操作',
+    vision: '视野',
+    fog: '迷雾',
+  };
+  const subsectionLabels = {
+    modal: '弹窗',
+    tooltips: '提示说明',
+    aria: '按钮/无障碍提示',
+    errors: '错误提示',
+  };
+  const first = sectionLabels[section] || '';
+  const second = subsectionLabels[subsection] || '';
+  return [first, second].filter(Boolean).join(' → ');
+}
+
+function humanizeSdkLocation(sdkRows) {
+  const ids = new Set((sdkRows || []).map(item => String(item?.messageId || '')));
+  if ([...ids].some(id => id.includes('CONTEXT_MENU'))) return 'Owlbear Rodeo 右键菜单';
+  if ([...ids].some(id => id.includes('TOOL_MODE'))) return 'Owlbear Rodeo 工具栏 → 工具模式';
+  if ([...ids].some(id => id.includes('TOOL_ACTION'))) return 'Owlbear Rodeo 工具栏 → 工具操作';
+  if ([...ids].some(id => id.includes('TOOL_CREATE'))) return 'Owlbear Rodeo 工具栏';
+  if ([...ids].some(id => id.includes('NOTIFICATION'))) return 'Owlbear Rodeo 通知';
+  if ([...ids].some(id => id.includes('MODAL'))) return 'Owlbear Rodeo 弹窗';
+  if ([...ids].some(id => id.includes('POPOVER'))) return 'Owlbear Rodeo 弹出面板';
+  return ids.size > 0 ? 'Owlbear Rodeo 宿主界面' : '';
+}
+
+function describePlaceholder(name) {
+  const labels = {
+    count: '数量',
+    name: '名称/玩家名',
+    message: '运行时提示或错误信息',
+    skippedText: '“已跳过”附加说明',
+    dedupeText: '“已去除重复项”附加说明',
+  };
+  return labels[name] || '运行时动态内容';
+}
+
+/**
+ * 生成直接给翻译人员看的自然语言上下文。
+ *
+ * sidecar 里仍保留 i18n key / SDK messageId / bundle source 等开发信息，
+ * 但这些字段不应该成为 ParaTranz 默认展示内容。这里专门把技术元数据翻译成：
+ * “出现在哪里、附近还有什么文案、占位符代表什么”。
+ */
+function buildTranslatorContext({ i18nKeys, sdk, mockPages, placeholders, neighbors }) {
+  const lines = [];
+  const pageLabels = [...new Set((mockPages || []).map(humanizeMockPage).filter(Boolean))];
+  const sdkLocation = humanizeSdkLocation(sdk);
+  const i18nArea = humanizeI18nArea(i18nKeys);
+
+  if (pageLabels.length > 0) {
+    lines.push(`出现位置：Smoke & Spectre → ${pageLabels.join(' / ')}`);
+  } else if (sdkLocation) {
+    lines.push(`出现位置：${sdkLocation}`);
+  } else if (i18nArea) {
+    lines.push(`出现位置：Smoke & Spectre → ${i18nArea}`);
+  } else {
+    lines.push('出现位置：Smoke & Spectre 界面');
+  }
+
+  const neighborParts = [];
+  if (neighbors?.previous) neighborParts.push(`上一条「${neighbors.previous}」`);
+  if (neighbors?.next) neighborParts.push(`下一条「${neighbors.next}」`);
+  if (neighborParts.length > 0) {
+    lines.push(`相邻文案：${neighborParts.join('；')}`);
+  }
+
+  if ((placeholders || []).length > 0) {
+    const descriptions = placeholders.map(name => `{{${name}}} 表示${describePlaceholder(name)}`);
+    lines.push(`变量说明：${descriptions.join('；')}。翻译时请原样保留变量名。`);
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * 生成“只给维护/翻译流程使用”的上下文 sidecar。
+ * 它不会进入浏览器运行时翻译包，因此可以保存 i18n key、SDK API、页面位置等诊断信息。
+ */
+function buildContextSidecar({ primaryRows, candidates, sdkRows, mockReport, existingPackage, staticReport }) {
+  const candidateByText = new Map(candidates.map(candidate => [normalize(candidate.text), candidate]));
+  const catalogNeighbors = buildCatalogNeighbors(candidates);
+  const sdkByText = new Map();
+  for (const row of sdkRows || []) {
+    const text = normalize(row?.text);
+    if (!text) continue;
+    const list = sdkByText.get(text) || [];
+    list.push({
+      messageId: String(row?.messageId || ''),
+      path: String(row?.path || '')
+    });
+    sdkByText.set(text, list);
+  }
+
+  const mockPagesByText = new Map();
+  for (const snapshot of mockReport?.navigation?.snapshots || []) {
+    const pageName = String(snapshot?.name || '');
+    for (const rawText of snapshot?.uiStrings || []) {
+      const text = normalize(rawText);
+      if (!text) continue;
+      const pages = mockPagesByText.get(text) || new Set();
+      if (pageName) pages.add(pageName);
+      mockPagesByText.set(text, pages);
+    }
+  }
+
+  const entries = {};
+  for (const row of primaryRows) {
+    const text = row.text;
+    const candidate = candidateByText.get(text);
+    const placeholders = getTemplatePlaceholders(text);
+    const sources = [...new Set(candidate?.sources || [])]
+      .filter(source => !['vendor', 'foreign-locale'].includes(classifySource(source)))
+      .sort();
+    const examples = (candidate?.examples || [])
+      .filter(example => !['vendor', 'foreign-locale'].includes(classifySource(example.source)))
+      .slice(0, 2)
+      .map(compactSourceExample);
+    const sdk = sdkByText.get(text) || [];
+    const mockPages = [...(mockPagesByText.get(text) || new Set())].sort();
+    const neighbors = catalogNeighbors.get(text) || { previous: '', next: '' };
+
+    entries[text] = {
+      kind: placeholders.length > 0 ? 'template' : 'literal',
+      placeholders,
+      origins: [...row.origins],
+      i18nKeys: extractCatalogKeys(candidate, text),
+      sdk,
+      mockPages,
+      neighbors,
+      translatorContext: buildTranslatorContext({
+        i18nKeys: extractCatalogKeys(candidate, text),
+        sdk,
+        mockPages,
+        placeholders,
+        neighbors,
+      }),
+      sources,
+      examples
+    };
+  }
+
+  return {
+    schemaVersion: 2,
+    packageId: String(existingPackage?.id || ''),
+    manifestVersion: String(staticReport?.manifest?.version || ''),
+    entries
+  };
+}
+
 /**
  * 判断一条运行时 DOM 文本是否包含 Mock fixture 注入的动态值。
  *
@@ -194,6 +459,14 @@ async function main() {
     .sort((a, b) => b.score - a.score || a.text.localeCompare(b.text));
 
   const oldSeen = [...existing].filter(text => primary.has(text));
+  const contextSidecar = buildContextSidecar({
+    primaryRows,
+    candidates,
+    sdkRows,
+    mockReport,
+    existingPackage,
+    staticReport
+  });
   const summary = {
     manifest: staticReport.manifest || null,
     staticResources: staticReport.fetchedTextResources || 0,
@@ -226,6 +499,7 @@ async function main() {
   await fs.writeFile(path.join(args.outDir, 'secondary-static.json'), JSON.stringify(secondaryRows, null, 2));
   await fs.writeFile(path.join(args.outDir, 'fixture-derived-runtime.json'), JSON.stringify(rejectedFixtureRuntimeText.sort((a, b) => a.localeCompare(b)), null, 2));
   await fs.writeFile(path.join(args.outDir, 'source-breakdown.json'), JSON.stringify(sourceBreakdown, null, 2));
+  await fs.writeFile(path.join(args.outDir, 'context-sidecar.json'), JSON.stringify(contextSidecar, null, 2));
   await fs.writeFile(path.join(args.outDir, 'report.json'), JSON.stringify(summary, null, 2));
   console.log(JSON.stringify(summary, null, 2));
 }

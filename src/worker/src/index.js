@@ -15,11 +15,8 @@
  */
 
 import {
-  BUILTIN_PACKAGE_FALLBACKS,
-  DOMAIN_PACKAGE_ID,
   PACKAGE_CATALOG,
   buildManifest,
-  buildPackageObjectKey,
 } from "./data.js";
 
 function withCorsHeaders(response) {
@@ -301,37 +298,6 @@ async function handleCollectorSubmission(request, env) {
   }, 202);
 }
 
-async function readPackageFromR2(env, packageId) {
-  // 未绑定 R2 时返回 null，让上层走回退逻辑。
-  if (!env || !env.PACKAGES_BUCKET) {
-    return null;
-  }
-
-  const objectKey = buildPackageObjectKey(packageId);
-  const object = await env.PACKAGES_BUCKET.get(objectKey);
-  if (!object) {
-    return null;
-  }
-
-  const raw = await object.text();
-  try {
-    return JSON.parse(raw);
-  } catch (error) {
-    throw new Error(`R2 对象 JSON 解析失败: ${objectKey}; ${String(error)}`);
-  }
-}
-
-async function resolvePackageData(env, packageId) {
-  // 先读 R2，保证正文可独立更新。
-  const fromR2 = await readPackageFromR2(env, packageId);
-  if (fromR2) {
-    return fromR2;
-  }
-
-  // R2 缺失时，回退到内置最小包，避免 API 完全不可用。
-  return BUILTIN_PACKAGE_FALLBACKS[packageId] || null;
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -358,9 +324,14 @@ export default {
     if (url.pathname === "/health") {
       return jsonResponse({
         ok: true,
-        service: "OverlayLex API Demo",
+        service: "OverlayLex API (Workers Static Assets)",
         timestamp: new Date().toISOString(),
       });
+    }
+
+    if (url.pathname === "/install" && env?.ASSETS) {
+      const assetRes = await env.ASSETS.fetch(new Request(new URL("/index.html", url.origin), request));
+      return withCorsHeaders(assetRes);
     }
 
     if (url.pathname === "/manifest") {
@@ -376,33 +347,11 @@ export default {
       });
     }
 
-    if (url.pathname === "/domain-package.json") {
-      const domainPackageData = await resolvePackageData(env, DOMAIN_PACKAGE_ID);
-      if (!domainPackageData) {
-        return jsonResponse(
-          {
-            error: "Not Found",
-            message: `Domain package not found: ${DOMAIN_PACKAGE_ID}`,
-          },
-          404
-        );
+    if (env?.ASSETS) {
+      const assetRes = await env.ASSETS.fetch(request);
+      if (assetRes && assetRes.status !== 404) {
+        return withCorsHeaders(assetRes);
       }
-      return jsonResponse(domainPackageData);
-    }
-
-    const packageId = parsePackageId(url.pathname);
-    if (packageId) {
-      const packageData = await resolvePackageData(env, packageId);
-      if (!packageData) {
-        return jsonResponse(
-          {
-            error: "Not Found",
-            message: `Package not found: ${packageId}`,
-          },
-          404
-        );
-      }
-      return jsonResponse(packageData);
     }
 
     return jsonResponse(

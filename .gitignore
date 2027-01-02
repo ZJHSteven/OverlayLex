@@ -9,3 +9,4 @@ src/worker/.wrangler/
 .tmp/
 .harvest/
 tmp/collector.selected.json
+src/worker/public/

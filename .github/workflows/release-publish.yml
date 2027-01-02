@@ -163,7 +163,8 @@ jobs:
             src/worker/package.json \
             src/worker/package-lock.json \
             src/worker/wrangler.toml \
-            src/worker/src/index.js
+            src/worker/src/index.js \
+            scripts/build-worker-static.mjs
           echo "Worker runtime files synced from origin/main (data.js preserved from release workspace)."
 
       - name: Deploy Worker

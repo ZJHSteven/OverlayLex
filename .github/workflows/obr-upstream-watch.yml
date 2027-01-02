@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   watch:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       PARATRANZ_TOKEN: ${{ secrets.PARATRANZ_TOKEN }}
@@ -31,11 +31,22 @@ jobs:
       - name: Continue existing bot branch when present
         shell: bash
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # PR 尚未合并时，下一次定时任务从已有 bot 分支继续。
           # 这样已经推给 ParaTranz 的 original/state 不会第二天从 main 再发现一次。
           if git fetch origin "${BOT_BRANCH}:refs/remotes/origin/${BOT_BRANCH}" 2>/dev/null; then
             git checkout -B "${BOT_BRANCH}" "origin/${BOT_BRANCH}"
-            git merge --no-edit "${GITHUB_SHA}"
+            if ! git merge --no-edit "${GITHUB_SHA}"; then
+              # 仅在 upstream state 基线冲突时保留 bot 分支的最新基线，后续 harvest 会重新刷新状态
+              if [ "$(git diff --name-only --diff-filter=U)" = "config/obr-upstream-state.json" ]; then
+                git checkout --ours -- config/obr-upstream-state.json
+                git add config/obr-upstream-state.json
+                git commit --no-edit
+              else
+                exit 1
+              fi
+            fi
           else
             git checkout -b "${BOT_BRANCH}"
           fi
@@ -92,14 +103,30 @@ jobs:
             echo "packages=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if git diff --quiet -- config/obr-upstream-state.json src/packages/; then
+          if git diff --quiet -- src/contexts/; then
+            echo "contexts=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "contexts=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          # 只有 package/context 变化才需要人类审阅 PR。
+          # 单纯 assetGraphHash 改变表示“上游重新部署了代码，但可翻译语料没变”，
+          # 这类变化仍要把 state 持久化到 bot 分支，避免第二天重复报警，
+          # 但不值得制造一个翻译 PR，更不应该因此触发 action_required 邮件。
+          if git diff --quiet -- src/packages/ src/contexts/; then
+            echo "meaningful=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "meaningful=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          if git diff --quiet -- config/obr-upstream-state.json src/packages/ src/contexts/; then
             echo "tracked=false" >> "$GITHUB_OUTPUT"
           else
             echo "tracked=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Validate ParaTranz credentials
-        if: steps.changes.outputs.packages == 'true'
+        if: steps.changes.outputs.packages == 'true' || steps.changes.outputs.contexts == 'true'
         shell: bash
         run: |
           if [ -z "${PARATRANZ_TOKEN}" ]; then
@@ -119,18 +146,30 @@ jobs:
             --project-id "${PROJECT_ID}"
           git reset HEAD -- src/packages/
 
+      - name: Refresh ParaTranz context when only sidecar changed
+        if: steps.changes.outputs.contexts == 'true' && steps.changes.outputs.packages != 'true'
+        shell: bash
+        run: |
+          PROJECT_ID="${PARATRANZ_PROJECT_ID:-17950}"
+          while IFS= read -r context_file; do
+            package_id="$(basename "${context_file}" .json)"
+            node src/tools/overlaylex-i18n-flow.mjs push-paratranz \
+              --package-id "${package_id}" \
+              --project-id "${PROJECT_ID}"
+          done < <(git diff --name-only -- src/contexts/)
+
       - name: Commit tracked upstream baseline and originals
         if: steps.changes.outputs.tracked == 'true'
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add config/obr-upstream-state.json src/packages/
+          git add config/obr-upstream-state.json src/packages/ src/contexts/
           git commit -m "chore(i18n): refresh OBR upstream strings"
           git push origin "HEAD:${BOT_BRANCH}"
 
       - name: Create or refresh upstream PR
-        if: steps.changes.outputs.tracked == 'true'
+        if: steps.changes.outputs.meaningful == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -138,12 +177,17 @@ jobs:
           PR_NUMBER="$(gh pr list --state open --base main --head "${BOT_BRANCH}" --json number --jq '.[0].number // empty')"
           BODY_FILE="${RUNNER_TEMP}/obr-upstream-watch.md"
           cat > "${BODY_FILE}" <<'BODY'
+          @ZJHSteven
+
           OverlayLex OBR Harvester 自动监测到上游版本、资源图或高置信英文语料变化。
 
           本 PR 的 original 来自：
           - manifest / production bundle 静态分析；
           - Fake OBR Host 截获的 SDK 注册 UI；
           - Playwright DOM / ARIA / open Shadow DOM 运行时采样。
+
+          PR 同时保存 Harvester 上下文 sidecar，记录 i18n key、SDK 注册位置与 Mock 页面位置；
+          ParaTranz 的 context 字段会由该 sidecar 自动生成，方便审译时判断词义。
 
           新增 original 已在本次 Action 中先行推送 ParaTranz，翻译人员无需等待 PR 合并即可开工。
           本流程只新增 original，不自动删除旧词，也不覆盖现有译文。
@@ -153,10 +197,13 @@ jobs:
             gh pr edit "${PR_NUMBER}" \
               --title "chore(i18n): OBR upstream strings changed" \
               --body-file "${BODY_FILE}"
+            gh pr comment "${PR_NUMBER}" \
+              --body "@ZJHSteven OBR 上游检测到新的可翻译词条或上下文变化，已同步推送至 ParaTranz 并更新本 PR，请抽空审阅。"
           else
             gh pr create \
               --base main \
               --head "${BOT_BRANCH}" \
+              --assignee ZJHSteven \
               --title "chore(i18n): OBR upstream strings changed" \
               --body-file "${BODY_FILE}"
           fi
